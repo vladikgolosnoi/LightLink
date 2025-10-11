@@ -19,11 +19,6 @@ constexpr size_t FRAME_BUFFER_SIZE = 258; // 2 байта длины + поле�
 
 LedIntr dev(&adapter, TX_PIN, RX_PIN, BIT_DURATION_MS);
 
-int currentValue = 0;
-int previousValue = 0;
-int calibrateValue = 0;
-bool isChanged = false;
-unsigned long lastSignalMillis = 0;
 uint8_t frameBuffer[FRAME_BUFFER_SIZE];
 
 constexpr const char *AP_SSID = "SKATCH_RECIEVER";
@@ -60,19 +55,18 @@ unsigned long messageSequence = 0;
 
 inline void serviceHttp() {
   server.handleClient();
+  yield();
 }
 
 bool calibrateUntilChange(unsigned long timeoutMs = SIGNAL_TIMEOUT_MS) {
   const unsigned long start = millis();
+  int previousValue = -1;
 
   while (true) {
-    previousValue = currentValue;
-    calibrateValue = currentValue = dev.receiveBitRaw(CALIBRATE_STEP_MS);
-    //Serial.println(calibrateValue);
+    const int currentValue = dev.receiveBitRaw(CALIBRATE_STEP_MS);
 
-    isChanged = (currentValue - previousValue) >= static_cast<int>(THRESHOLD);
-    if (isChanged) {
-      lastSignalMillis = millis();
+    if (previousValue >= 0 &&
+        (currentValue - previousValue) >= static_cast<int>(THRESHOLD)) {
       return true;
     }
 
@@ -80,13 +74,10 @@ bool calibrateUntilChange(unsigned long timeoutMs = SIGNAL_TIMEOUT_MS) {
       return false;
     }
 
+    previousValue = currentValue;
     serviceHttp();
     delay(1);
   }
-}
-
-void calibrate() {
-  calibrateUntilChange(0);
 }
 
 size_t receiveFrame(uint8_t *buffer, size_t maxLength) {
@@ -101,8 +92,6 @@ size_t receiveFrame(uint8_t *buffer, size_t maxLength) {
 
   while (byteIdx < maxLength) {
     uint8_t bit = dev.receiveBit();
-    Serial.print(F("Bit received: "));
-    Serial.println(bit);
     hasData = true;
 
     if (bit) {
@@ -157,7 +146,8 @@ size_t receiveFrame(uint8_t *buffer, size_t maxLength) {
     ++totalBytes;
   }
 
-  const size_t expectedTotal = static_cast<size_t>(expectedPayload) + 2;
+  const size_t expectedTotal =
+      static_cast<size_t>(expectedPayload) + 2;
   if (totalBytes > expectedTotal) {
     totalBytes = expectedTotal;
   }
@@ -686,7 +676,6 @@ void setup() {
   Serial.println(dev.bitDuration());
 
   memset(frameBuffer, 0, sizeof(frameBuffer));
-  lastSignalMillis = millis();
   lastMessageLength = 0;
 
   WiFi.mode(WIFI_AP);
@@ -738,95 +727,5 @@ void loop() {
 }
 
 #else
-
-constexpr int TX_PIN = -1;
-constexpr int RX_PIN = 34;
-constexpr unsigned long BIT_DURATION_MS = 1000;
-constexpr uint16_t THRESHOLD = 1000;
-constexpr int CALIBRATE_STEP_MS = 50;
-
-LedIntr dev(&adapter, TX_PIN, RX_PIN, BIT_DURATION_MS);
-
-int currentValue = 0;
-int previousValue = 0;
-bool isChanged = false;
-
-void calibrate() {
-  while (true) {
-    previousValue = currentValue;
-    int raw = dev.receiveBitRaw(CALIBRATE_STEP_MS);
-    currentValue = raw;
-    Serial.println(raw);
-
-    isChanged = (currentValue - previousValue) >= static_cast<int>(THRESHOLD);
-    if (isChanged) {
-      break;
-    }
-  }
-}
-
-// void loop() {
-//   calibrate();
-
-//   uint16_t data = 0;
-//   Serial.println(F("Receiving 16 bits..."));
-
-//   // Читаем 16 бит
-//   for (int i = 0; i < 16; i++) {
-//     uint8_t bit = dev.receiveBit();
-//     data = (data << 1) | (bit & 1);
-//     Serial.print(bit);
-//   }
-
-//   Serial.println();
-
-//   // Разбиваем на два байта (старший и младший)
-//   uint8_t highByte = (data >> 8) & 0xFF;
-//   uint8_t lowByte = data & 0xFF;
-
-//   Serial.print(F("High byte: "));
-//   Serial.println(highByte, BIN);
-//   Serial.print(F("Low byte: "));
-//   Serial.println(lowByte, BIN);
-
-//   // Преобразуем в символы
-//   char text[3];
-//   text[0] = (char)highByte;
-//   text[1] = (char)lowByte;
-//   text[2] = '\0';
-
-//   Serial.print(F("Decoded text: "));
-//   Serial.println(text);
-//   Serial.println(F("-------------------"));
-// }
-
-// void loop() {
-//   calibrate();
-
-//   uint8_t data = 0;
-//   Serial.println(F("Receiving 8 bits..."));
-
-//   // Считываем 8 бит
-//   for (int i = 0; i < 8; i++) {
-//     uint8_t bit = dev.receiveBit();
-//     data = (data << 1) | (bit & 1);
-//     Serial.print(bit);
-//   }
-
-//   Serial.println();
-
-//   // Преобразуем в символ
-//   char ch = (char)data;
-
-//   Serial.print(F("Byte (BIN): "));
-//   Serial.println(data, BIN);
-//   Serial.print(F("Byte (DEC): "));
-//   Serial.println(data);
-//   Serial.print(F("Character: "));
-//   if (isprint(ch)) Serial.println(ch);
-//   else Serial.println(F("(non-printable)"));
-
-//   Serial.println(F("-------------------"));
-// }
-
+#error "skatch_reciever.ino requires ARDUINO_ARCH_ESP32."
 #endif
