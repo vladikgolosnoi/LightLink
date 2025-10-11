@@ -98,8 +98,9 @@ GND -> [датчик света] +
 
 ## Структура репозитория
 ```
-led-lib/
+.
 |-- README.md              # Этот файл
+|-- CONTRIBUTING.md
 |-- skatch_transmitter/
 |   |-- skatch_transmitter.ino
 |   |-- led-lib.cpp
